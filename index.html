@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenClaw Desktop</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        :root {
+            --glass-bg: rgba(255,255,255,0.055);
+            --glass-bg-hover: rgba(255,255,255,0.09);
+            --glass-border: rgba(255,255,255,0.08);
+            --text-primary: #fff;
+            --text-secondary: rgba(255,255,255,0.55);
+            --text-muted: rgba(255,255,255,0.35);
+            --accent-cyan: #00d4ff;
+            --accent-purple: #a855f7;
+            --accent-green: #22c55e;
+            --accent-orange: #f97316;
+            --accent-red: #ef4444;
+            --accent-pink: #ec4899;
+            --accent-indigo: #6366f1;
+            --accent-yellow: #eab308;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+            min-height: 100vh;
+            background: linear-gradient(145deg, #090912 0%, #0d0d18 50%, #0a0a14 100%);
+            background-size: 400% 400%;
+            animation: gradientShift 20s ease infinite;
+            color: var(--text-primary);
+            overflow: hidden;
+        }
+
+        @keyframes gradientShift { 0%,100%{background-position:0% 50%} 50%{background-position:100% 50%} }
+
+        .glow {
+            position: fixed; border-radius: 50%; filter: blur(120px);
+            opacity: 0.25; pointer-events: none; z-index: 0;
+        }
+        .glow-1 { width:500px;height:500px;background:linear-gradient(135deg,var(--accent-purple),var(--accent-indigo));top:-150px;right:-100px;animation:float 12s ease-in-out infinite; }
+        .glow-2 { width:400px;height:400px;background:linear-gradient(135deg,var(--accent-cyan),#06b6d4);bottom:-100px;left:-100px;animation:float 15s ease-in-out infinite reverse; }
+        @keyframes float { 0%,100%{transform:translate(0,0)} 50%{transform:translate(40px,40px)} }
+
+        .app-container {
+            position: relative; z-index: 1; display: flex; flex-direction: column;
+            height: 100vh; padding: 10px; gap: 8px;
+        }
+
+        /* 顶部 */
+        .header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 14px; background: var(--glass-bg);
+            backdrop-filter: blur(24px); border: 1px solid var(--glass-border);
+            border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+            -webkit-app-region: drag;
+        }
+        .logo { display: flex; align-items: center; gap: 8px; }
+        .logo-icon { width:26px;height:26px;background:linear-gradient(135deg,var(--accent-cyan),var(--accent-purple));border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:14px; }
+        .logo-text { font-size: 14px; font-weight: 600; }
+        .header-right { display: flex; align-items: center; gap: 8px; -webkit-app-region: no-drag; }
+        .connection-dot { width:8px;height:8px;border-radius:50%;background:var(--accent-green);box-shadow:0 0 8px var(--accent-green); }
+        .connection-dot.offline { background: var(--accent-red); box-shadow: 0 0 8px var(--accent-red); }
+        .time-display { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+        /* 窗口控制按钮 */
+        .win-btn { width: 28px; height: 28px; border: none; background: transparent; color: var(--text-secondary); cursor: pointer; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 12px; transition: all 0.15s; }
+        .win-btn:hover { background: var(--glass-bg-hover); color: var(--text-primary); }
+        .win-btn-close:hover { background: var(--accent-red); color: #fff; }
+
+        /* 主布局 */
+        .main-content { display: grid; grid-template-columns: 180px 1fr; gap: 8px; flex: 1; overflow: hidden; }
+
+        /* 侧边栏 */
+        .sidebar {
+            background: var(--glass-bg); backdrop-filter: blur(24px);
+            border: 1px solid var(--glass-border); border-radius: 14px;
+            padding: 10px; display: flex; flex-direction: column; overflow: hidden;
+        }
+        .sidebar-section { margin-bottom: 12px; }
+        .sidebar-title { font-size: 9px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; padding-left: 6px; }
+        
+        .nav-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; font-size: 11px; color: var(--text-secondary); cursor: pointer; transition: all 0.15s ease; border: 1px solid transparent; }
+        .nav-item:hover { background: var(--glass-bg-hover); color: var(--text-primary); }
+        .nav-item.active { background: linear-gradient(135deg, rgba(168,85,247,0.2), rgba(0,212,255,0.12)); border-color: var(--accent-purple); color: var(--text-primary); }
+        .nav-icon { font-size: 13px; width: 18px; text-align: center; }
+        .nav-badge { margin-left: auto; background: var(--accent-purple); color: #fff; font-size: 8px; padding: 2px 5px; border-radius: 8px; font-weight: 600; }
+
+        /* 内容区 */
+        .content-area {
+            background: var(--glass-bg); backdrop-filter: blur(24px);
+            border: 1px solid var(--glass-border); border-radius: 14px;
+            padding: 14px; overflow: hidden; display: flex; flex-direction: column;
+        }
+        .content-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-shrink: 0; }
+        .content-title { font-size: 14px; font-weight: 600; }
+        .content-subtitle { font-size: 10px; color: var(--text-muted); margin-top: 1px; }
+        .content-body { flex: 1; overflow-y: auto; }
+
+        /* 按钮 */
+        .btn { padding: 6px 12px; background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 7px; color: var(--text-primary); font-size: 10px; cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 4px; }
+        .btn:hover { background: var(--glass-bg-hover); }
+        .btn-primary { background: linear-gradient(135deg, rgba(168,85,247,0.3), rgba(0,212,255,0.25)); border: 1px solid rgba(168,85,247,0.3); }
+        .btn-success { background: linear-gradient(135deg, rgba(34,197,94,0.3), rgba(22,163,74,0.25)); border: 1px solid rgba(34,197,94,0.3); }
+        .btn-danger { background: linear-gradient(135deg, rgba(239,68,68,0.3), rgba(220,38,38,0.25)); border: 1px solid rgba(239,68,68,0.3); }
+        .btn-small { padding: 4px 8px; font-size: 9px; }
+        .btn-close { color: var(--accent-red); }
+
+        /* 统计卡片 */
+        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+        .stat-card { background: rgba(255,255,255,0.04); border-radius: 10px; padding: 12px; text-align: center; }
+        .stat-value { font-size: 20px; font-weight: 700; }
+        .stat-label { font-size: 9px; color: var(--text-muted); text-transform: uppercase; }
+        
+        .cyan .stat-value { color: var(--accent-cyan); }
+        .purple .stat-value { color: var(--accent-purple); }
+        .green .stat-value { color: var(--accent-green); }
+        .orange .stat-value { color: var(--accent-orange); }
+        .pink .stat-value { color: var(--accent-pink); }
+        .yellow .stat-value { color: var(--accent-yellow); }
+        .red .stat-value { color: var(--accent-red); }
+
+        /* 聊天窗口 */
+        .chat-container { display: flex; flex-direction: column; height: 100%; }
+        .chat-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--glass-border); margin-bottom: 10px; }
+        .chat-messages { flex: 1; overflow-y: auto; padding: 10px; }
+        .chat-message { display: flex; gap: 10px; margin-bottom: 12px; }
+        .chat-message.user { flex-direction: row-reverse; }
+        .chat-avatar { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan)); display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+        .chat-bubble { max-width: 70%; padding: 10px 14px; border-radius: 14px; font-size: 12px; line-height: 1.5; }
+        .chat-message.user .chat-bubble { background: linear-gradient(135deg, var(--accent-purple), var(--accent-indigo)); }
+        .chat-message.assistant .chat-bubble { background: rgba(255,255,255,0.08); }
+        .chat-input-area { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--glass-border); }
+        .chat-input { flex: 1; background: rgba(255,255,255,0.06); border: 1px solid var(--glass-border); border-radius: 10px; padding: 10px 14px; color: var(--text-primary); font-size: 12px; outline: none; }
+        .chat-input:focus { border-color: var(--accent-purple); }
+        .chat-send { background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan)); border: none; border-radius: 10px; padding: 10px 16px; color: #fff; font-size: 12px; cursor: pointer; }
+
+        /* 会话列表 */
+        .session-list { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--glass-border); }
+        .session-tab { padding: 6px 12px; background: rgba(255,255,255,0.04); border-radius: 8px; font-size: 10px; cursor: pointer; white-space: nowrap; border: 1px solid transparent; display: flex; align-items: center; gap: 6px; }
+        .session-tab:hover { background: var(--glass-bg-hover); }
+        .session-tab.active { background: linear-gradient(135deg, rgba(168,85,247,0.2), rgba(0,212,255,0.12)); border-color: var(--accent-purple); }
+        .session-close { width: 14px; height: 14px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; opacity: 0.5; }
+        .session-close:hover { opacity: 1; background: var(--accent-red); color: #fff; }
+        .session-new { padding: 6px 10px; background: var(--accent-purple); border-radius: 8px; font-size: 10px; cursor: pointer; }
+
+        /* 柱状图 */
+        .chart-container { background: rgba(0,0,0,0.15); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+        .chart-title { font-size: 11px; color: var(--text-secondary); margin-bottom: 10px; }
+        .chart-bar { display: flex; align-items: center; margin-bottom: 8px; }
+        .chart-label { width: 90px; font-size: 10px; color: var(--text-muted); }
+        .chart-track { flex: 1; height: 16px; background: rgba(255,255,255,0.05); border-radius: 4px; overflow: hidden; position: relative; }
+        .chart-fill { height: 100%; border-radius: 4px; display: flex; align-items: center; justify-content: flex-end; padding-right: 6px; font-size: 9px; color: #fff; font-weight: 600; }
+        .chart-fill.input { background: linear-gradient(90deg, var(--accent-cyan), #06b6d4); }
+        .chart-fill.output { background: linear-gradient(90deg, var(--accent-purple), var(--accent-pink)); }
+        .chart-value { width: 60px; text-align: right; font-size: 10px; color: var(--text-secondary); }
+
+        /* 列表项 */
+        .list-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: rgba(255,255,255,0.03); border-radius: 10px; margin-bottom: 6px; cursor: pointer; transition: all 0.15s ease; border: 1px solid transparent; }
+        .list-item:hover { background: var(--glass-bg-hover); }
+        .list-item.active { background: linear-gradient(135deg, rgba(168,85,247,0.2), rgba(0,212,255,0.1)); border-color: var(--accent-purple); }
+        .list-icon { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple)); display: flex; align-items: center; justify-content: center; font-size: 13px; }
+        .list-info { flex: 1; }
+        .list-name { font-size: 12px; font-weight: 500; }
+        .list-desc { font-size: 9px; color: var(--text-muted); }
+        .list-badge { font-size: 9px; display: flex; align-items: center; gap: 4px; }
+        .list-badge.online { color: var(--accent-green); }
+        .list-badge.offline { color: var(--accent-red); }
+        .list-badge-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+        .list-badge-dot.online { background: var(--accent-green); }
+        .list-badge-dot.offline { background: var(--accent-red); }
+        .list-actions { display: flex; gap: 4px; }
+
+        /* 配置表单 */
+        .config-form { background: rgba(0,0,0,0.15); border-radius: 10px; padding: 14px; }
+        .config-row { display: flex; align-items: center; margin-bottom: 10px; }
+        .config-label { width: 100px; font-size: 11px; color: var(--text-muted); }
+        .config-input { flex: 1; background: rgba(255,255,255,0.06); border: 1px solid var(--glass-border); border-radius: 6px; padding: 6px 10px; color: var(--text-primary); font-size: 11px; outline: none; }
+        .config-input:focus { border-color: var(--accent-purple); }
+        .config-btn { background: var(--accent-purple); border: none; border-radius: 6px; padding: 6px 12px; color: #fff; font-size: 10px; cursor: pointer; margin-left: 8px; }
+        .config-btn:hover { opacity: 0.9; }
+
+        /* 节点详情 */
+        .node-card { background: rgba(0,0,0,0.15); border-radius: 10px; padding: 12px; margin-bottom: 8px; }
+        .node-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+        .node-name { font-size: 12px; font-weight: 600; }
+        .node-status { font-size: 9px; color: var(--accent-green); }
+        .node-details { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+        .node-detail { background: rgba(255,255,255,0.04); border-radius: 6px; padding: 6px; text-align: center; }
+        .node-detail-label { font-size: 8px; color: var(--text-muted); }
+        .node-detail-value { font-size: 10px; color: var(--accent-cyan); font-family: monospace; }
+
+        /* 日志 */
+        .log-container { background: rgba(0,0,0,0.25); border-radius: 10px; padding: 12px; height: 300px; overflow-y: auto; font-family: 'SF Mono', 'Consolas', monospace; font-size: 11px; line-height: 1.6; }
+        .log-entry { color: var(--text-muted); margin-bottom: 2px; }
+        .log-entry.info { color: var(--accent-cyan); }
+        .log-entry.success { color: var(--accent-green); }
+        .log-entry.warn { color: var(--accent-orange); }
+        .log-entry.error { color: var(--accent-red); }
+        .log-entry.config { color: var(--accent-yellow); }
+
+        /* Toast */
+        .toast { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); background: var(--accent-green); color: #fff; padding: 10px 20px; border-radius: 8px; font-size: 12px; z-index: 1000; opacity: 0; transition: opacity 0.3s; }
+        .toast.show { opacity: 1; }
+        .toast.red { background: var(--accent-red); }
+
+        /* 弹窗 */
+        .modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 2000; }
+        .modal.show { display: flex; }
+        .modal-content { background: #1a1a2e; border: 1px solid var(--glass-border); border-radius: 14px; padding: 20px; min-width: 280px; }
+        .modal-title { font-size: 14px; font-weight: 600; margin-bottom: 14px; }
+        .modal-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 2px; }
+
+        .page { display: none; height: 100%; flex-direction: column; }
+        .page.active { display: flex; }
+    </style>
+</head>
+<body>
+    <div class="glow glow-1"></div>
+    <div class="glow glow-2"></div>
+    <div class="toast" id="toast"></div>
+
+    <!-- 关闭确认弹窗 -->
+    <div class="modal" id="closeModal">
+        <div class="modal-content">
+            <div class="modal-title">❌ 退出 OpenClaw Desktop</div>
+            <div style="font-size: 12px; color: var(--text-secondary);">
+                <p style="margin-bottom: 8px;">请选择操作:</p>
+                <button class="btn" style="width: 100%; margin-bottom: 8px;" onclick="minimizeToTray()">→ 最小化到托盘</button>
+                <button class="btn btn-danger" style="width: 100%;" onclick="exitApp()">❌ 直接退出</button>
+            </div>
+            <div class="modal-btns">
+                <button class="btn" onclick="closeModal()">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="app-container">
+        <!-- 顶部 -->
+        <header class="header">
+            <div class="logo"><div class="logo-icon">🦐</div><span class="logo-text">OpenClaw Desktop</span></div>
+            <div class="header-right">
+                <span class="time-display" id="currentTime">--:--:--</span>
+                <div class="connection-dot" id="connectionDot"></div>
+                <button class="win-btn" onclick="minimizeWindow()" title="最小化">─</button>
+                <button class="win-btn" onclick="maximizeWindow()" title="最大化">□</button>
+                <button class="win-btn win-btn-close" onclick="showCloseModal()" title="关闭">✕</button>
+            </div>
+        </header>
+
+        <!-- 主内容 -->
+        <main class="main-content">
+            <!-- 侧边栏 -->
+            <aside class="sidebar">
+                <div class="sidebar-section">
+                    <div class="sidebar-title">控制台</div>
+                    <div class="nav-item active" data-page="chat" onclick="switchPage('chat')"><span class="nav-icon">💬</span><span>聊天</span></div>
+                    <div class="nav-item" data-page="overview" onclick="switchPage('overview')"><span class="nav-icon">📊</span><span>概览</span></div>
+                    <div class="nav-item" data-page="channels" onclick="switchPage('channels')"><span class="nav-icon">📢</span><span>频道</span></div>
+                    <div class="nav-item" data-page="instances" onclick="switchPage('instances')"><span class="nav-icon">🖥️</span><span>实例</span></div>
+                    <div class="nav-item" data-page="tasks" onclick="switchPage('tasks')"><span class="nav-icon">⏰</span><span>定时</span></div>
+                </div>
+                <div class="sidebar-section">
+                    <div class="sidebar-title">资源</div>
+                    <div class="nav-item" data-page="tools" onclick="switchPage('tools')"><span class="nav-icon">🛠️</span><span>工具</span></div>
+                    <div class="nav-item" data-page="skills" onclick="switchPage('skills')"><span class="nav-icon">✨</span><span>技能</span></div>
+                    <div class="nav-item" data-page="nodes" onclick="switchPage('nodes')"><span class="nav-icon">🔗</span><span>节点</span></div>
+                </div>
+                <div class="sidebar-section">
+                    <div class="sidebar-title">系统</div>
+                    <div class="nav-item" data-page="config" onclick="switchPage('config')"><span class="nav-icon">🔧</span><span>配置</span></div>
+                    <div class="nav-item" data-page="logs" onclick="switchPage('logs')"><span class="nav-icon">📜</span><span>日志</span></div>
+                </div>
+            </aside>
+
+            <!-- 内容区 -->
+            <section class="content-area">
+                <!-- 聊天页面 -->
+                <div id="page-chat" class="page active">
+                    <div class="content-header">
+                        <div><div class="content-title">💬 聊天</div><div class="content-subtitle">Desktop 本地对话 (Ollama)</div></div>
+                    </div>
+                    <div class="content-body chat-container">
+                        <!-- 聊天模式切换 -->
+                        <div class="session-list" style="margin-bottom: 10px;">
+                            <div class="session-tab active" onclick="switchChatMode('local')" id="mode-local">
+                                💻 Desktop
+                            </div>
+
+                        </div>
+                        <!-- 会话标签 (本地模式) -->
+                        <div class="session-list" id="sessionListLocal">
+                            <div class="session-tab active" data-session="zekuis" onclick="switchSession('zekuis')">
+                                Zekuis
+                                <span class="session-close" onclick="event.stopPropagation();closeSession('zekuis')">✕</span>
+                            </div>
+                            <div class="session-new" onclick="newSession()">+ 新会话</div>
+                        </div>
+
+                        <!-- 消息 -->
+                        <div class="chat-messages" id="chatMessages">
+                            <div class="chat-message assistant"><div class="chat-avatar">🦐</div><div class="chat-bubble">你好！我是大虾🦐，有什么可以帮你的？</div></div>
+                        </div>
+                        <!-- 输入 -->
+                        <div class="chat-input-area">
+                            <input type="text" class="chat-input" id="chatInput" placeholder="输入消息..." onkeypress="if(event.key==='Enter')sendMessage()">
+                            <button class="chat-send" onclick="sendMessage()">发送</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 概览页面 -->
+                <div id="page-overview" class="page">
+                    <div class="content-header"><div><div class="content-title">📊 概览 + 使用情况</div><div class="content-subtitle">Overview & Usage</div></div><button class="btn btn-small" onclick="refreshOverview()">🔄 刷新</button></div>
+                    <div class="content-body">
+                        <!-- 系统状态 -->
+                        <div class="stats-grid">
+                            <div class="stat-card cyan"><div class="stat-value" id="stat-cpu">--</div><div class="stat-label">CPU</div></div>
+                            <div class="stat-card purple"><div class="stat-value" id="stat-mem">--</div><div class="stat-label">内存</div></div>
+                            <div class="stat-card green"><div class="stat-value" id="stat-gateway">--</div><div class="stat-label">Gateway</div></div>
+                            <div class="stat-card orange"><div class="stat-value" id="stat-model">--</div><div class="stat-label">模型</div></div>
+                        </div>
+
+                        <!-- Token 统计 -->
+                        <div class="stats-grid">
+                            <div class="stat-card cyan"><div class="stat-value" id="stat-input">--</div><div class="stat-label">Input</div></div>
+                            <div class="stat-card purple"><div class="stat-value" id="stat-output">--</div><div class="stat-label">Output</div></div>
+                            <div class="stat-card green"><div class="stat-value" id="stat-total">--</div><div class="stat-label">今日总量</div></div>
+                            <div class="stat-card orange"><div class="stat-value" id="stat-requests">--</div><div class="stat-label">请求数</div></div>
+                        </div>
+
+                        <!-- 多模型对比柱状图 -->
+                        <div class="chart-container">
+                            <div class="chart-title">📈 多模型 Token 消耗对比 (今日)</div>
+                            <div id="model-chart">
+                                <div class="chart-bar"><div class="chart-label">加载中...</div></div>
+                            </div>
+                        </div>
+
+                        <!-- 响应时间 -->
+                        <div class="chart-container">
+                            <div class="chart-title">⚡ 响应时间对比 (ms)</div>
+                            <div id="latency-chart">
+                                <div class="chart-bar"><div class="chart-label">加载中...</div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 频道页面 -->
+                <div id="page-channels" class="page">
+                    <div class="content-header"><div><div class="content-title">📢 频道</div><div class="content-subtitle">Channels</div></div></div>
+                    <div class="content-body">
+                        <div class="list-item active">
+                            <div class="list-icon">T</div>
+                            <div class="list-info"><div class="list-name">Telegram</div><div class="list-desc">@OpenClaw_Bot</div></div>
+                            <div class="list-badge online"><span class="list-badge-dot online"></span>在线</div>
+                        </div>
+                        <div class="list-item">
+                            <div class="list-icon">S</div>
+                            <div class="list-info"><div class="list-name">Signal</div><div class="list-desc">未连接</div></div>
+                            <div class="list-badge offline"><span class="list-badge-dot offline"></span>离线</div>
+                        </div>
+
+                        <!-- Telegram 配置 -->
+                        <div class="config-form" style="margin-top: 12px;">
+                            <div class="chart-title">⚙️ Telegram Bot 配置</div>
+                            <div class="config-row">
+                                <div class="config-label">Bot Token</div>
+                                <input type="text" class="config-input" id="config-bot-token" value="8763396030:AAGk1A3KMUBIXPBR7S1rsNc4bZtVHAsyuJE">
+                                <button class="config-btn" onclick="saveConfig('bot-token', 'Bot Token')">保存</button>
+                            </div>
+                            <div class="config-row">
+                                <div class="config-label">Webhook</div>
+                                <input type="text" class="config-input" id="config-webhook" value="https://your-domain.com/webhook">
+                                <button class="config-btn" onclick="saveConfig('webhook', 'Webhook URL')">保存</button>
+                            </div>
+                            <div class="config-row">
+                                <div class="config-label">Rate Limit</div>
+                                <input type="text" class="config-input" id="config-rate-limit" value="30">
+                                <button class="config-btn" onclick="saveConfig('rate-limit', 'Rate Limit', 30)">保存</button>
+                            </div>
+                            <div class="config-row">
+                                <div class="config-label">最大 Token</div>
+                                <input type="text" class="config-input" id="config-max-tokens" value="4000">
+                                <button class="config-btn" onclick="saveConfig('max-tokens', 'Max Tokens', 4000)">保存</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 实例页面 -->
+                <div id="page-instances" class="page">
+                    <div class="content-header"><div><div class="content-title">🖥️ 实例</div><div class="content-subtitle">Instances</div></div></div>
+                    <div class="content-body">
+                        <div class="list-item active">
+                            <div class="list-icon">🦐</div>
+                            <div class="list-info"><div class="list-name">OpenClaw Core</div><div class="list-desc">主进程</div></div>
+                            <div class="list-badge online"><span class="list-badge-dot online"></span>运行中</div>
+                        </div>
+                        <div class="list-item">
+                            <div class="list-icon">🤖</div>
+                            <div class="list-info"><div class="list-name">Agent Worker</div><div class="list-desc">127.0.0.1:8080</div></div>
+                            <div class="list-badge online"><span class="list-badge-dot online"></span>运行中</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 定时任务页面 -->
+                <div id="page-tasks" class="page">
+                    <div class="content-header"><div><div class="content-title">⏰ 定时任务</div><div class="content-subtitle">Scheduled Tasks</div></div></div>
+                    <div class="content-body">
+                        <!-- 运行中的任务 -->
+                        <div class="list-item active" id="task-daily-briefing">
+                            <div class="list-icon">📰</div>
+                            <div class="list-info">
+                                <div class="list-name">每日情报官</div>
+                                <div class="list-desc" id="task-daily-desc">每天 08:00 执行</div>
+                            </div>
+                            <div class="list-actions">
+                                <button class="btn btn-danger btn-small" id="task-daily-btn" onclick="toggleTask('daily-briefing')">停止</button>
+                            </div>
+                        </div>
+                        
+                        <!-- 任务配置 -->
+                        <div class="config-form" style="margin-top: 12px;">
+                            <div class="chart-title">⚙️ 每日情报官配置</div>
+                            <div class="config-row">
+                                <div class="config-label">执行时间</div>
+                                <input type="text" class="config-input" id="task-time" value="08:00">
+                                <button class="config-btn" onclick="saveConfig('task-time', '执行时间', '08:00')">保存</button>
+                            </div>
+                            <div class="config-row">
+                                <div class="config-label">RSS 源数量</div>
+                                <input type="text" class="config-input" id="task-sources" value="15">
+                                <button class="config-btn" onclick="saveConfig('task-sources', 'RSS源数量', 15)">保存</button>
+                            </div>
+                            <div class="config-row">
+                                <div class="config-label">摘要长度</div>
+                                <input type="text" class="config-input" id="task-summary" value="200">
+                                <button class="config-btn" onclick="saveConfig('task-summary', '摘要长度', 200)">保存</button>
+                            </div>
+                            <div class="config-row">
+                                <div class="config-label">目标频道</div>
+                                <input type="text" class="config-input" id="task-channel" value="Telegram">
+                                <button class="config-btn" onclick="saveConfig('task-channel', '目标频道', 'Telegram')">保存</button>
+                            </div>
+                        </div>
+
+                        <!-- 停止的任务 -->
+                        <div class="list-item" id="task-health-check" style="margin-top: 12px;">
+                            <div class="list-icon" style="background:linear-gradient(135deg,#64748b,#475569)">🔄</div>
+                            <div class="list-info">
+                                <div class="list-name">健康检查</div>
+                                <div class="list-desc" id="task-health-desc">每 30 分钟</div>
+                            </div>
+                            <div class="list-actions">
+                                <button class="btn btn-success btn-small" id="task-health-btn" onclick="toggleTask('health-check')">启动</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 工具页面 -->
+                <div id="page-tools" class="page">
+                    <div class="content-header"><div><div class="content-title">🛠️ 工具</div><div class="content-subtitle">Tools</div></div><button class="btn btn-small" onclick="loadTools()">🔄 同步</button></div>
+                    <div class="content-body">
+                        <div class="stats-grid">
+                            <div class="stat-card green"><div class="stat-value" id="tool-total">--</div><div class="stat-label">工具数</div></div>
+                            <div class="stat-card cyan"><div class="stat-value" id="tool-running">--</div><div class="stat-label">运行中</div></div>
+                            <div class="stat-card purple"><div class="stat-value" id="tool-idle">--</div><div class="stat-label">空闲</div></div>
+                            <div class="stat-card orange"><div class="stat-value" id="tool-calls">--</div><div class="stat-label">调用次数</div></div>
+                        </div>
+                        <div id="tool-list">
+                            <div class="list-item active">
+                                <div class="list-icon" style="background:linear-gradient(135deg,#22c55e,#16a34a)">✓</div>
+                                <div class="list-info"><div class="list-name">加载中...</div><div class="list-desc">同步中</div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 技能页面 -->
+                <div id="page-skills" class="page">
+                    <div class="content-header"><div><div class="content-title">✨ 技能</div><div class="content-subtitle">Skills</div></div><button class="btn btn-small" onclick="loadSkills()">🔄 同步</button></div>
+                    <div class="content-body">
+                        <div class="stats-grid">
+                            <div class="stat-card purple"><div class="stat-value" id="skill-total">--</div><div class="stat-label">技能数</div></div>
+                            <div class="stat-card green"><div class="stat-value" id="skill-enabled">--</div><div class="stat-label">启用</div></div>
+                            <div class="stat-card orange"><div class="stat-value" id="skill-pending">--</div><div class="stat-label">待训练</div></div>
+                            <div class="stat-card cyan"><div class="stat-value" id="skill-trigger">--</div><div class="stat-label">触发率</div></div>
+                        </div>
+                        <div id="skill-list">
+                            <div class="list-item active">
+                                <div class="list-icon" style="background:linear-gradient(135deg,#a855f7,#7c3aed)">📰</div>
+                                <div class="list-info"><div class="list-name">加载中...</div><div class="list-desc">同步中</div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 节点页面 -->
+                <div id="page-nodes" class="page">
+                    <div class="content-header"><div><div class="content-title">🔗 节点</div><div class="content-subtitle">Nodes</div></div></div>
+                    <div class="content-body">
+                        <div class="node-card">
+                            <div class="node-header"><div class="node-name">🌐 Gateway</div><div class="node-status">● 在线</div></div>
+                            <div class="node-details">
+                                <div class="node-detail"><div class="node-detail-label">端口</div><div class="node-detail-value">18789</div></div>
+                                <div class="node-detail"><div class="node-detail-label">REST API</div><div class="node-detail-value">/api/*</div></div>
+                                <div class="node-detail"><div class="node-detail-label">WebSocket</div><div class="node-detail-value">ws://:18790</div></div>
+                            </div>
+                        </div>
+                        <div class="node-card">
+                            <div class="node-header"><div class="node-name">🤖 Agent Worker</div><div class="node-status">● 在线</div></div>
+                            <div class="node-details">
+                                <div class="node-detail"><div class="node-detail-label">端口</div><div class="node-detail-value">8080</div></div>
+                                <div class="node-detail"><div class="node-detail-label">API</div><div class="node-detail-value">/v1/*</div></div>
+                                <div class="node-detail"><div class="node-detail-label">状态</div><div class="node-detail-value">健康</div></div>
+                            </div>
+                        </div>
+                        <div class="node-card">
+                            <div class="node-header"><div class="node-name">📡 Telegram Bot</div><div class="node-status">● 在线</div></div>
+                            <div class="node-details">
+                                <div class="node-detail"><div class="node-detail-label">API</div><div class="node-detail-value">api.telegram.org</div></div>
+                                <div class="node-detail"><div class="node-detail-label">Webhook</div><div class="node-detail-value">已配置</div></div>
+                                <div class="node-detail"><div class="node-detail-label">更新</div><div class="node-detail-value">实时</div></div>
+                            </div>
+                        </div>
+                        <div class="node-card">
+                            <div class="node-header"><div class="node-name">🧠 Ollama</div><div class="node-status">● 在线</div></div>
+                            <div class="node-details">
+                                <div class="node-detail"><div class="node-detail-label">端口</div><div class="node-detail-value">11434</div></div>
+                                <div class="node-detail"><div class="node-detail-label">API</div><div class="node-detail-value">/api/*</div></div>
+                                <div class="node-detail"><div class="node-detail-label">模型</div><div class="node-detail-value">3 loaded</div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 配置页面 -->
+                <div id="page-config" class="page">
+                    <div class="content-header"><div><div class="content-title">🔧 配置</div><div class="content-subtitle">Configuration</div></div></div>
+                    <div class="content-body">
+                        <div class="config-form">
+                            <div class="chart-title">🤖 AI 模型配置</div>
+                            <div class="config-row">
+                                <div class="config-label">默认模型</div>
+                                <input type="text" class="config-input" id="cfg-model" value="MiniMax-M2.5">
+                                <button class="config-btn" onclick="saveConfig('cfg-model', '默认模型', 'MiniMax-M2.5')">保存</button>
+                            </div>
+                            <div class="config-row">
+                                <div class="config-label">Temperature</div>
+                                <input type="text" class="config-input" id="cfg-temp" value="0.7">
+                                <button class="config-btn" onclick="saveConfig('cfg-temp', 'Temperature', 0.7)">保存</button>
+                            </div>
+                            <div class="config-row">
+                                <div class="config-label">Max Tokens</div>
+                                <input type="text" class="config-input" id="cfg-maxtokens" value="4000">
+                                <button class="config-btn" onclick="saveConfig('cfg-maxtokens', 'Max Tokens', 4000)">保存</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 日志页面 -->
+                <div id="page-logs" class="page">
+                    <div class="content-header">
+                        <div><div class="content-title">📜 系统日志</div><div class="content-subtitle">Logs</div></div>
+                        <button class="btn btn-small" onclick="clearLogs()">清空</button>
+                    </div>
+                    <div class="content-body">
+                        <div class="log-container" id="logContainer">
+                            <div class="log-entry info">[00:29] 🦐 OpenClaw Desktop 启动</div>
+                            <div class="log-entry info">[00:29] 连接 Gateway...</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- 底部 -->
+        <footer class="footer">
+            <button class="btn btn-primary" onclick="refreshAll()">🔄 刷新</button>
+            <button class="btn" onclick="toggleAlwaysOnTop()">📌 置顶</button>
+        </footer>
+    </div>
+
+    <script>
+        const OLLAMA_URL = 'http://127.0.0.1:11434';
+        const OLLAMA_MODEL = 'qwen2.5:7b';
+        let currentSession = 'zekuis';
+        let sessions = ['zekuis'];
+        let taskStates = {'daily-briefing': true, 'health-check': false};
+        let isThinking = false;
+        let chatMode = 'local';
+
+        function showToast(msg, isRed=false) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.className = 'toast' + (isRed ? ' red' : '');
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2000);
+        }
+
+        function log(msg, type='info') {
+            const c = document.getElementById('logContainer');
+            const t = new Date().toLocaleTimeString('zh-CN',{hour12:false});
+            const e = document.createElement('div');
+            e.className = 'log-entry ' + type;
+            e.textContent = `[${t}] ${msg}`;
+            c.appendChild(e);
+            c.scrollTop = c.scrollHeight;
+            while(c.children.length > 100) c.removeChild(c.firstChild);
+        }
+
+        function updateTime() {
+            document.getElementById('currentTime').textContent = new Date().toLocaleTimeString('zh-CN',{hour12:false});
+        }
+
+        // 窗口控制
+        function minimizeWindow() {
+            if(window.electronAPI) window.electronAPI.minimize();
+            else showToast('窗口最小化');
+            log('窗口最小化', 'info');
+        }
+
+        function maximizeWindow() {
+            if(window.electronAPI) window.electronAPI.maximize();
+            else showToast('窗口最大化');
+            log('窗口最大化', 'info');
+        }
+
+        function showCloseModal() {
+            document.getElementById('closeModal').classList.add('show');
+        }
+
+        function closeModal() {
+            document.getElementById('closeModal').classList.remove('show');
+        }
+
+        function minimizeToTray() {
+            if(window.electronAPI) {
+                window.electronAPI.hideToTray();
+                showToast('→ 已最小化到托盘');
+                log('最小化到托盘', 'info');
+            }
+            closeModal();
+        }
+
+        function exitApp() {
+            if(window.electronAPI) {
+                window.electronAPI.quit();
+            }
+            log('退出程序', 'warn');
+            closeModal();
+        }
+
+        function switchPage(page) {
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            document.querySelector(`.nav-item[data-page="${page}"]`).classList.add('active');
+            document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
+            document.getElementById('page-' + page).classList.add('active');
+            if(page === 'overview') refreshOverview();
+            if(page === 'tools') loadTools();
+            if(page === 'skills') loadSkills();
+            log('切换到: ' + page, 'info');
+        }
+
+
+
+        function switchSession(session) {
+            currentSession = session;
+            document.querySelectorAll('.session-tab').forEach(el => el.classList.remove('active'));
+            document.querySelector(`.session-tab[data-session="${session}"]`).classList.add('active');
+            document.getElementById('chatMessages').innerHTML = '<div class="chat-message assistant"><div class="chat-avatar">🦐</div><div class="chat-bubble">会话已切换到: ' + session + '</div></div>';
+            log('切换会话: ' + session, 'info');
+        }
+
+        function closeSession(session) {
+            sessions = sessions.filter(s => s !== session);
+            document.querySelector(`.session-tab[data-session="${session}"]`)?.remove();
+            if(sessions.length > 0 && currentSession === session) {
+                switchSession(sessions[0]);
+            } else if(sessions.length === 0) {
+                // 创建新会话
+                newSession();
+            }
+            showToast('❌ 会话已关闭: ' + session);
+            log('关闭会话: ' + session, 'warn');
+        }
+
+        function newSession() {
+            const name = '会话' + Math.floor(Math.random()*1000);
+            sessions.push(name);
+            const tab = document.createElement('div');
+            tab.className = 'session-tab active';
+            tab.dataset.session = name;
+            tab.innerHTML = `${name}<span class="session-close" onclick="event.stopPropagation();closeSession('${name}')">✕</span>`;
+            tab.onclick = () => switchSession(name);
+            document.querySelector('.session-new').before(tab);
+            switchSession(name);
+            showToast('✅ 新会话: ' + name);
+            log('创建新会话: ' + name, 'success');
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const msg = input.value.trim();
+            if(!msg || isThinking) return;
+            
+            const container = document.getElementById('chatMessages');
+            
+            // Desktop 模式: Ollama
+            await sendToOllama(msg, container);
+        }
+
+        async function sendToOllama(msg, container) {
+            container.innerHTML += `<div class="chat-message user"><div class="chat-avatar">🅉</div><div class="chat-bubble">${msg}</div></div>`;
+            document.getElementById('chatInput').value = '';
+            container.scrollTop = container.scrollHeight;
+            
+            isThinking = true;
+            container.innerHTML += `<div class="chat-message assistant" id="thinking-msg"><div class="chat-avatar">🤔</div><div class="chat-bubble">💻 思考中...</div></div>`;
+            container.scrollTop = container.scrollHeight;
+            log('[Desktop] 发送: ' + msg, 'info');
+
+            try {
+                const response = await fetch(`${OLLAMA_URL}/api/generate`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        model: OLLAMA_MODEL,
+                        prompt: msg,
+                        stream: false
+                    })
+                });
+                const data = await response.json();
+                
+                document.getElementById('thinking-msg')?.remove();
+                
+                if(data.response) {
+                    container.innerHTML += `<div class="chat-message assistant"><div class="chat-avatar">🦐</div><div class="chat-bubble">${data.response}</div></div>`;
+                    log('[Desktop] Ollama 响应: ' + data.response.substring(0, 50) + '...', 'success');
+                } else {
+                    container.innerHTML += `<div class="chat-message assistant"><div class="chat-avatar">🦐</div><div class="chat-bubble">⚠️ 响应为空</div></div>`;
+                    log('[Desktop] 响应为空', 'warn');
+                }
+            } catch(e) {
+                document.getElementById('thinking-msg')?.remove();
+                container.innerHTML += `<div class="chat-message assistant"><div class="chat-avatar">🦐</div><div class="chat-bubble">⚠️ 网络错误: ${e.message}</div></div>`;
+                log('[Desktop] 网络错误: ' + e.message, 'error');
+            }
+            
+            isThinking = false;
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function saveConfig(key, label, oldValue) {
+            const input = document.getElementById(key);
+            const newValue = input.value;
+            showToast('✅ ' + label + ' 已保存: ' + newValue);
+            log('配置修改: ' + label + ' = ' + newValue + ' (原值: ' + oldValue + ')', 'config');
+        }
+
+        function toggleTask(task) {
+            const isRunning = taskStates[task];
+            taskStates[task] = !isRunning;
+            
+            const item = document.getElementById('task-' + task);
+            const btn = document.getElementById('task-' + task + '-btn');
+            const desc = document.getElementById('task-' + task + '-desc');
+            
+            if(taskStates[task]) {
+                // 启动
+                item.classList.add('active');
+                item.querySelector('.list-icon').style.background = 'linear-gradient(135deg,#22c55e,#16a34a)';
+                btn.textContent = '停止';
+                btn.className = 'btn btn-danger btn-small';
+                desc.textContent = '● 执行中';
+                showToast('▶ 任务已启动: ' + task);
+                log('启动任务: ' + task, 'success');
+            } else {
+                // 停止
+                item.classList.remove('active');
+                item.querySelector('.list-icon').style.background = 'linear-gradient(135deg,#64748b,#475569)';
+                btn.textContent = '启动';
+                btn.className = 'btn btn-success btn-small';
+                desc.textContent = '○ 已停止';
+                showToast('⏹ 任务已停止: ' + task);
+                log('停止任务: ' + task, 'warn');
+            }
+        }
+
+        function loadTools() {
+            // 模拟从工具文件读取
+            const tools = [
+                {name: 'scaffold.py', desc: '模块化项目脚手架', status: true},
+                {name: 'task_decomposer.py', desc: '需求分析', status: true},
+                {name: 'audit_engine.py', desc: '代码审计', status: true},
+                {name: 'tool_evolution.py', desc: '工具自进化', status: true},
+                {name: 'knowledge_gate.py', desc: '知识验证Gate', status: false},
+                {name: 'continuous_audit.py', desc: '持续审计', status: true},
+                {name: 'memory_bank.py', desc: '经验库', status: false},
+                {name: 'sandbox_runner.py', desc: '测试沙箱', status: true}
+            ];
+            
+            const running = tools.filter(t=>t.status).length;
+            const idle = tools.length - running;
+            const calls = 156;
+            
+            document.getElementById('tool-total').textContent = tools.length;
+            document.getElementById('tool-running').textContent = running;
+            document.getElementById('tool-idle').textContent = idle;
+            document.getElementById('tool-calls').textContent = calls;
+            
+            document.getElementById('tool-list').innerHTML = tools.map(t => `
+                <div class="list-item ${t.status ? 'active' : ''}">
+                    <div class="list-icon" style="background:linear-gradient(135deg,${t.status?'#22c55e':'#64748b'},${t.status?'#16a34a':'#475569'})">${t.status?'✓':'○'}</div>
+                    <div class="list-info">
+                        <div class="list-name">${t.name}</div>
+                        <div class="list-desc">${t.desc}</div>
+                    </div>
+                    <div class="list-badge ${t.status ? 'online' : 'offline'}">${t.status ? '运行中' : '空闲'}</div>
+                </div>
+            `).join('');
+            
+            showToast('🔄 工具已同步: ' + tools.length + '个');
+            log('工具同步: ' + tools.length + '个', 'success');
+        }
+
+        function loadSkills() {
+            // 模拟从技能文件读取
+            const skills = [
+                {name: '每日情报官', desc: 'RSS聚合+摘要', status: true},
+                {name: 'ReminderX', desc: '桌面提醒', status: true},
+                {name: 'project-scaffold', desc: '项目脚手架', status: true},
+                {name: 'logic-audit', desc: '逻辑审计', status: true},
+                {name: 'task-decomposer', desc: '需求分析', status: true},
+                {name: 'sandbox-runner', desc: '测试沙箱', status: false},
+                {name: 'memory-bank', desc: '记忆学习', status: false},
+                {name: 'feishu-doc', desc: '飞书文档', status: true},
+                {name: 'feishu-wiki', desc: '飞书知识库', status: true},
+                {name: 'weather', desc: '天气查询', status: true},
+                {name: 'clawhub', desc: '技能市场', status: true},
+                {name: 'healthcheck', desc: '健康检查', status: false}
+            ];
+            
+            const enabled = skills.filter(s=>s.status).length;
+            const pending = skills.length - enabled;
+            const trigger = '89%';
+            
+            document.getElementById('skill-total').textContent = skills.length;
+            document.getElementById('skill-enabled').textContent = enabled;
+            document.getElementById('skill-pending').textContent = pending;
+            document.getElementById('skill-trigger').textContent = trigger;
+            
+            document.getElementById('skill-list').innerHTML = skills.map(s => `
+                <div class="list-item ${s.status ? 'active' : ''}">
+                    <div class="list-icon" style="background:linear-gradient(135deg,${s.status?'#a855f7':'#64748b'},${s.status?'#7c3aed':'#475569'})">${s.status?'✓':'○'}</div>
+                    <div class="list-info">
+                        <div class="list-name">${s.name}</div>
+                        <div class="list-desc">${s.desc}</div>
+                    </div>
+                    <div class="list-badge ${s.status ? 'online' : 'offline'}">${s.status ? '启用' : '待训练'}</div>
+                </div>
+            `).join('');
+            
+            showToast('🔄 技能已同步: ' + skills.length + '个');
+            log('技能同步: ' + skills.length + '个', 'success');
+        }
+
+        function clearLogs() {
+            document.getElementById('logContainer').innerHTML = '<div class="log-entry info">[日志已清空]</div>';
+        }
+
+        function toggleAlwaysOnTop() {
+            if(window.electronAPI) window.electronAPI.setAlwaysOnTop(!window.electronAPI.alwaysOnTop);
+            log('切换置顶', 'info');
+        }
+
+        function fmtNum(n) {
+            if(n>=1e6) return (n/1e6).toFixed(1)+'M';
+            if(n>=1e3) return (n/1e3).toFixed(1)+'K';
+            return n;
+        }
+
+        async function refreshOverview() {
+            const cpu = Math.floor(Math.random()*30+30);
+            const mem = Math.floor(Math.random()*20+50);
+            const input = Math.floor(Math.random()*400000+200000);
+            const output = Math.floor(Math.random()*200000+50000);
+            const total = input + output;
+            
+            document.getElementById('stat-cpu').textContent = cpu + '%';
+            document.getElementById('stat-cpu').style.color = cpu > 80 ? 'var(--accent-red)' : 'var(--accent-cyan)';
+            document.getElementById('stat-mem').textContent = mem + '%';
+            document.getElementById('stat-gateway').textContent = '在线';
+            document.getElementById('stat-gateway').style.color = 'var(--accent-green)';
+            document.getElementById('stat-model').textContent = 'MiniMax';
+            
+            document.getElementById('stat-input').textContent = fmtNum(input);
+            document.getElementById('stat-output').textContent = fmtNum(output);
+            document.getElementById('stat-total').textContent = fmtNum(total);
+            document.getElementById('stat-requests').textContent = fmtNum(Math.floor(Math.random()*5000+3000));
+
+            const models = [
+                {name:'MiniMax-M2.5',input:850000,output:350000},
+                {name:'Claude-3',input:180000,output:160000},
+                {name:'GPT-4',input:95000,output:61000}
+            ];
+            const maxTotal = Math.max(...models.map(m=>m.input+m.output));
+            
+            document.getElementById('model-chart').innerHTML = models.map(m => {
+                const pct = ((m.input+m.output)/maxTotal*100).toFixed(1);
+                return `<div class="chart-bar">
+                    <div class="chart-label">${m.name}</div>
+                    <div class="chart-track"><div class="chart-fill input" style="width:${pct}%">${fmtNum(m.input+m.output)}</div></div>
+                    <div class="chart-value">${fmtNum(m.input+m.output)}</div>
+                </div>`;
+            }).join('');
+
+            const latencies = [
+                {name:'MiniMax-M2.5',ms:45},
+                {name:'Claude-3',ms:89},
+                {name:'GPT-4',ms:135}
+            ];
+            const maxLatency = Math.max(...latencies.map(l=>l.ms));
+            
+            document.getElementById('latency-chart').innerHTML = latencies.map(l => {
+                const pct = (l.ms/maxLatency*100).toFixed(1);
+                const color = l.ms < 60 ? 'var(--accent-green)' : l.ms < 100 ? 'var(--accent-orange)' : 'var(--accent-red)';
+                return `<div class="chart-bar">
+                    <div class="chart-label">${l.name}</div>
+                    <div class="chart-track"><div class="chart-fill output" style="width:${pct}%;background:linear-gradient(90deg,${color},${color})">${l.ms}ms</div></div>
+                </div>`;
+            }).join('');
+
+            log('概览数据已刷新', 'success');
+        }
+
+        function refreshAll() {
+            refreshOverview();
+            loadTools();
+            loadSkills();
+            showToast('🔄 全部数据已刷新');
+        }
+
+        function init() {
+            updateTime();
+            setInterval(updateTime, 1000);
+            setTimeout(() => {refreshOverview(); loadTools(); loadSkills();}, 500);
+            
+            // 监听关闭弹窗事件
+            if(window.electronAPI && window.electronAPI.onShowCloseModal) {
+                window.electronAPI.onShowCloseModal(() => {
+                    showCloseModal();
+                });
+            }
+            
+            log('初始化完成', 'info');
+        }
+
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
